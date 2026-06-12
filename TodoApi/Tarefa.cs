@@ -1,3 +1,5 @@
+using System;
+
 namespace TodoApi
 {
     public class Tarefa
@@ -8,8 +10,7 @@ namespace TodoApi
         public string DataInicio { get; set; } = string.Empty;
         public string DataFim { get; set; } = string.Empty;
         public string? Descricao { get; set; }
-
-        public int UrgenciaId { get; set; }
+        public int? UrgenciaId { get; set; }
         public Urgencia? Urgencia { get; set; }
     }
 }

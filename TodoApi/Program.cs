@@ -24,7 +24,10 @@ app.MapGet("/urgencias", async (AppDbContext db) =>
     await db.Urgencias.ToListAsync());
 
 app.MapGet("/tarefas", async (AppDbContext db) =>
-    await db.Tarefas.Include(t => t.Urgencia).ToListAsync());
+{
+    var lista = await db.Tarefas.Include(t => t.Urgencia).ToListAsync();
+    return Results.Ok(lista);
+});
 
 app.MapPost("/tarefas", async (Tarefa novaTarefa, AppDbContext db) =>
 {
@@ -38,13 +41,25 @@ app.MapPost("/tarefas", async (Tarefa novaTarefa, AppDbContext db) =>
         return Results.BadRequest(new { mensagem = "As datas de início e prazo são obrigatórias." });
     }
 
+    if (novaTarefa.UrgenciaId <= 0)
+    {
+        return Results.BadRequest(new { mensagem = "O ID da urgência fornecido é inválido." });
+    }
+
+    // Validação de integridade: garante que a urgência manipulada realmente exista no sistema
+    var urgenciaExiste = await db.Urgencias.AnyAsync(u => u.Id == novaTarefa.UrgenciaId);
+    if (!urgenciaExiste)
+    {
+        return Results.BadRequest(new { mensagem = "A urgência selecionada não existe no sistema." });
+    }
+
     DateTime dataHoje = DateTime.Today;
     DateTime dataInicio = DateTime.Parse(novaTarefa.DataInicio).Date;
     DateTime dataFim = DateTime.Parse(novaTarefa.DataFim).Date;
 
     if (dataInicio < dataHoje)
     {
-        return Results.BadRequest(new { mensagem = "A data de início não pode ser inferior à data atual." });
+        return Results.BadRequest(new { message = "A data de início não pode ser inferior à data atual." });
     }
 
     if (dataFim < dataInicio)
@@ -53,7 +68,6 @@ app.MapPost("/tarefas", async (Tarefa novaTarefa, AppDbContext db) =>
     }
 
     db.Tarefas.Add(novaTarefa);
-
     await db.SaveChangesAsync();
 
     return Results.Created($"/tarefas/{novaTarefa.Id}", novaTarefa);
@@ -61,14 +75,28 @@ app.MapPost("/tarefas", async (Tarefa novaTarefa, AppDbContext db) =>
 
 app.MapPut("/tarefas/{id}", async (int id, Tarefa tarefaAtualizada, AppDbContext db) =>
 {
-    var tarefa = await db.Tarefas.FindAsync(id);
+    if (id <= 0) 
+    {
+        return Results.BadRequest(new { mensagem = "ID da tarefa inválido." });
+    }
 
+    var tarefa = await db.Tarefas.FindAsync(id);
     if (tarefa is null) return Results.NotFound();
 
-    // Valida se o título atualizado possui conteúdo de caracteres válido
     if (string.IsNullOrWhiteSpace(tarefaAtualizada.Texto))
     {
         return Results.BadRequest(new { mensagem = "O título da tarefa não pode ficar vazio." });
+    }
+
+    if (tarefaAtualizada.UrgenciaId <= 0)
+    {
+        return Results.BadRequest(new { mensagem = "O ID da urgência fornecido é inválido para atualização." });
+    }
+
+    var urgenciaExiste = await db.Urgencias.AnyAsync(u => u.Id == tarefaAtualizada.UrgenciaId);
+    if (!urgenciaExiste)
+    {
+        return Results.BadRequest(new { mensagem = "A urgência selecionada para atualização não existe." });
     }
 
     DateTime dataHoje = DateTime.Today;
@@ -92,19 +120,21 @@ app.MapPut("/tarefas/{id}", async (int id, Tarefa tarefaAtualizada, AppDbContext
     tarefa.Descricao = tarefaAtualizada.Descricao;
     tarefa.UrgenciaId = tarefaAtualizada.UrgenciaId;
 
-
     await db.SaveChangesAsync();
-
     return Results.NoContent();
 });
 
 app.MapDelete("/tarefas/{id}", async (int id, AppDbContext db) =>
 {
+    if (id <= 0) 
+    {
+        return Results.BadRequest(new { mensagem = "ID inválido para exclusão." });
+    }
+
     var tarefa = await db.Tarefas.FindAsync(id);
     if (tarefa is null) return Results.NotFound();
 
     db.Tarefas.Remove(tarefa);
-
     await db.SaveChangesAsync();
 
     return Results.Ok();
@@ -117,7 +147,6 @@ app.MapDelete("/tarefas/todas", async (AppDbContext db) =>
     if (!todasAsTarefas.Any()) return Results.Ok();
 
     db.Tarefas.RemoveRange(todasAsTarefas);
-
     await db.SaveChangesAsync();
     return Results.Ok();
 });
@@ -140,4 +169,5 @@ using (var scope = app.Services.CreateScope())
         db.SaveChanges();
     }
 }
+
 app.Run();
